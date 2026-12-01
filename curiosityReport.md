@@ -152,7 +152,6 @@ I added and strengthened tests for every survivor in the four real-gap categorie
 
 **Other results:**
 - **No source bugs were found.** None of the new tests failed against the existing code.
-- **Six of my analysis labels were wrong.** Writing the tests showed that four "edge case" mutants in `logger.js` were actually equivalent (they could never change behavior). Two registration mutants I first suspected were a Stryker error turned out to be real: Stryker had replaced only part of a condition (`!name || !email` → `false`), and no test covered a missing name or email.
 - **Mutation testing can't find missing code.** `DELETE /api/franchise/:id` has no authentication check, so there is nothing for Stryker to mutate, and it never shows up as a survivor.
 
 ### Reproduction path
@@ -197,18 +196,6 @@ npx jest
 }
 ```
 
-To set this up from scratch instead of checking out the commit:
-
-```bash
-npm install --save-dev @stryker-mutator/core @stryker-mutator/jest-runner
-```
-
-Then add the line below directly above the `NODE_ENV` check in `src/logger.js`:
-
-```js
-// Stryker disable next-line all
-```
-
 **4. Run each experiment** by checking out its commit and running Stryker:
 
 | Experiment | Commit | Expected score |
@@ -225,12 +212,16 @@ npx stryker run
 
 Results are written to `reports/mutation/mutation.html`
 
-**5. List survivors from the JSON report** (from `a172d75` on). This is useful for building your own classification:
-
-```bash
-node -e 'const r=require("./reports/mutation/mutation.json");for(const[f,d]of Object.entries(r.files))for(const m of d.mutants.filter(m=>m.status==="Survived"))console.log(f,m.location.start.line,m.mutatorName,m.replacement)'
-```
-
 ## What I learned
 
-> _TODO: Summarize what you learned in your own words._
+This exercise helped me brainstorm methods to ensure unit tests are trustworthy in terms of catching bugs for any potential input. However, it does not ensure that the **logic** behind the tests is sound and tests the right feature. That should still be up to the human who wrote the code. Introducing an LLM to come up with mutations that test the logic of your system could be an interesting next step. For now I think this is a good start to ensure tests can be syntactically trustworthy, if not logically.
+
+- **High coverage did not mean the tests caught bugs.** The tests had 95% line coverage but only a 56% mutation score. `orderRouter.js` had 100% line coverage and a 31.8% mutation score.
+- **AI-written tests tend to run code without really checking it.** The weak spots were loose matchers (`expect.any(Number)`), mocks that were never inspected, no negative tests for security checks, and assertions that only confirmed a secret was missing.
+- **A raw mutation score needs interpretation.** 57% of the survivors were API documentation data, and some mutants are equivalent and can never be killed. The useful output is the list of individual survivors, not the number, which matches how Google uses mutation testing.
+- **Mutation testing has limits:**
+  - It can't find missing code. The franchise delete endpoint has no authentication check, so there was nothing for Stryker to mutate.
+  - Timing-dependent tests made results vary slightly between identical runs.
+  - Deciding whether a mutant is equivalent takes human judgment, and some of the first labels were wrong.
+- **It is practical for a DevOps pipeline.** A full run took about 2 minutes on this project, which is short enough for a nightly CI job, or for every pull request using Stryker's incremental mode.
+- **It measures the tests, not the code.** That is still valuable: trustworthy tests are what make it safe to rely on AI-generated code.
