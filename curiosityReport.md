@@ -45,7 +45,9 @@ Together these make it practical to run mutation testing in CI.
 - **Noise:** mutants that change behavior nobody cares about, such as documentation strings and display units.
 
 **Sources**
-- Stryker Mutator documentation: https://stryker-mutator.io/docs/
+- https://stryker-mutator.io/docs/
+- https://research.google/pubs/state-of-mutation-testing-at-google/
+- https://arxiv.org/abs/2501.12862
 - https://arxiv.org/html/2605.22175v1
 
 ## Experiments
