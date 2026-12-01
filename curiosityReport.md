@@ -66,9 +66,9 @@ Together these make it practical to run mutation testing in CI.
 
 ### Coverage baseline
 
-1. `npm test` reported 21 failing tests. Jest was also running stale compiled copies of the tests in `dist/`.
-2. I added `"testPathIgnorePatterns": ["/node_modules/", "/dist/"]` to `jest.config.json`. The suite then passed: 9 suites, 99 tests.
-3. **Coverage baseline:** 95.38% statements, 83.5% branches, 93.8% functions, 96.4% lines.
+I ran a baseline to see my current coverage for jest as a baseline.
+
+**Coverage baseline:** 95.38% statements, 83.5% branches, 93.8% functions, 96.4% lines.
 
 ### Mutation testing baseline
 
@@ -156,7 +156,7 @@ I added and strengthened tests for every survivor in the four real-gap categorie
 - **No source bugs were found.** None of the new tests failed against the existing code.
 - **Mutation testing can't find missing code.** `DELETE /api/franchise/:id` has no authentication check, so there is nothing for Stryker to mutate, and it never shows up as a survivor.
 
-### Reproduction path
+## Reproduction path
 
 **Prerequisites:**
 - Node 22 and a local MySQL server.
