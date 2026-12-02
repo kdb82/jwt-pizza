@@ -21,11 +21,6 @@ Grafana OnCall created alert groups #4 and #5 at 11:01:50 and 11:01:53, started 
 
 Time to detect (first failure to alert firing): 22 seconds. Time to first page (first failure to SMS delivered): 2 minutes 41 seconds.
 
-About half of the time to page was spent between the alert firing (11:00:30) and the OnCall alert group being created (11:01:50), mostly in Grafana's notification policy grouping delay, plus SMS delivery time. To cut the time to page in half:
-
-- Lower the notification policy `group_wait` for the critical JWT Pizza alerts.
-- Use Grafana IRM mobile app push notifications as the first notification step, which arrive faster than SMS and allow one-tap acknowledgement.
-
 ## Impact
 
 For 6 minutes 50 seconds, between 11:00:08 and 11:06:58 MST on 2026-12-02, no pizza orders could be fulfilled.
