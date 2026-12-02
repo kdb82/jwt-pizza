@@ -35,19 +35,7 @@ For 6 minutes 50 seconds, between 11:00:08 and 11:06:58 MST on 2026-12-02, no pi
 
 All times are MST.
 
-Preparation (2026-12-01):
-
-- _14:07_ - Created 8 Grafana alert rules in the "JWT Pizza Alerts" folder
-- _14:18_ - Connected Grafana Alerting to Grafana OnCall (`jwt-pizza` integration and escalation chain); first test page received
-- _15:08_ - False alarm: "Endpoint latency high" fired from a single 6.6 s cold-start request; rule changed to ignore stale values
-- _15:13_ - Started the traffic simulation (`generatePizzaTraffic.sh`) against https://pizza-service.kdnbradshaw.click
-- _15:14_ - False alarm: "Server errors in logs" fired on the simulated bad logins (HTTP 404); rule changed to ignore 4xx errors
-- _15:16_ - Armed the chaos from the Pizza Factory vendor dashboard
-
 Incident (2026-12-02):
-
-- _10:43_ - Added a "Pizza Factory errors" logs panel to the JWT Pizza Service dashboard
-- _10:46_ - Added an "Unhandled errors (excluding 4xx)" logs panel to the dashboard
 - _10:59:17_ - Last successful order before the incident
 - _11:00:08_ - First failed order: the Pizza Factory returned HTTP 500 "chaos monkey" to the traffic simulation's order
 - _11:00:30_ - Alerts "Pizza creation failures" and "Server errors in logs" fired
