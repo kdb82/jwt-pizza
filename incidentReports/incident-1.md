@@ -43,27 +43,25 @@ Incident (2026-12-02):
 - _11:02:16_ - OnCall escalation chain started notifying the on-call engineer
 - _11:02:24_ - On-call engineer placed a manual order on the site, which failed with HTTP 500 (failure reproduced)
 - _11:02:26_ - SMS page sent (delivered 11:02:49)
-- _11:03_ - Root cause identified from the "Pizza Factory errors" panel: factory response `{"message":"chaos monkey","reportUrl":"https://[REDACTED]/api/support/.../report/i7kmomov"}`. The logger had redacted the URL's host, which was filled back in from the service's factory URL (`https://pizza-factory.cs329.click`)
+- _11:03_ - Root cause identified by submitting a manual order and viewing the response body of the network request. The "Pizza Factory errors" panel: factory response `{"message":"chaos monkey","reportUrl":"https://[REDACTED]/api/support/.../report/i7kmomov"}` also showed the URL with the host redacted.
 - _11:06_ - Opened the chaos report URL (between 11:06:07, the last failed order, and 11:06:58)
 - _11:06:58_ - First successful order after the fix; service restored
 - _11:07:15_ - Manual order succeeded, confirming the fix
-- _11:07:48_ - OnCall escalated to a phone call because the alert groups had not been acknowledged
 - _11:16:06_ - Both alert rules returned to normal and OnCall alert groups #4 and #5 resolved automatically
 
 ## Response
 
 Kaden Bradshaw was on call and responded. At 11:02:24, before the SMS page arrived, he was placing a manual order to test the site and saw it fail. The alerts had already fired at 11:00:30 and the SMS page followed at 11:02:26.
 
-He investigated using the Grafana metrics and logs: pizza failures were rising and orders were no longer succeeding, while requests, logins, latency, and CPU were normal. This isolated the problem to ordering. The Pizza Factory error logs (the same query as the "Pizza Factory errors" dashboard panel) showed that every order was failing at the Pizza Factory with HTTP 500 "chaos monkey" and a `reportUrl`. He opened the report URL at about 11:06, and orders succeeded again from 11:06:58.
+He investigated using the Grafana metrics and logs: pizza failures were rising and orders were no longer succeeding, while requests, logins, latency, and CPU were normal. This isolated the problem to ordering. The Pizza Factory error logs (the same query as the "Pizza Factory errors" dashboard panel) showed that every order was failing at the Pizza Factory with HTTP 500 "chaos monkey" and a `reportUrl`. He also viewed the response body of the network request after placing a manual order, this showed a URL to "FOLLOWLINKTOENDCHAOS". He opened the report URL at about 11:06, and orders succeeded again from 11:06:58.
 
 Obstacles and delays:
 
 - The service's log redaction replaced the host of the `reportUrl` with `[REDACTED]` because its JWT pattern also matches hostnames. The path survived, and the host was recovered from the factory URL in the service configuration (also visible at `/api/docs`). The unredacted URL was also available in the browser's response to the failed order (DevTools, Network tab, `POST /api/order`, `followLinkToEndChaos`).
-- The alert groups were never acknowledged in OnCall, so OnCall escalated to a phone call at 11:07:48, after the incident was already fixed.
 
 ## Root cause
 
-The JWT Pizza Factory, an external dependency that fulfills every pizza order, was put into a chaos state by the chaos test armed from the Pizza Factory vendor dashboard. While in that state, the factory rejected every order with HTTP 500 and the message "chaos monkey". The JWT Pizza service handled this correctly: it recorded a pizza failure, logged the factory error, and returned HTTP 500 "Failed to fulfill order at factory" to the client, passing the factory's `reportUrl` back as `followLinkToEndChaos`. No defect in the JWT Pizza code or infrastructure caused the incident.
+The JWT Pizza Factory, an external dependency that fulfills every pizza order, was put into a chaos state by the chaos test armed from the Pizza Factory vendor dashboard. No defect in the JWT Pizza code or infrastructure caused the incident.
 
 ## Resolution
 
@@ -73,7 +71,7 @@ Service was restored by following the `reportUrl` included in the Pizza Factory'
 - a manual order at 11:07:15 succeeding
 - "Pizza creation failures" stopping and both alerts resolving at 11:16:06, with the OnCall alert groups closing automatically
 
-How time to mitigation could be cut in half: the 6 minute 50 second outage was mostly spent reproducing the issue and recovering the report URL's host from the redacted logs. Logging the `reportUrl` unredacted, and acknowledging the page right away so diagnosis starts from the alert, would have cut this to a few minutes.
+How time to mitigation could be cut in half: the 6 minute 50 second outage was mostly spent reproducing the issue and recovering the report URL's host from the redacted logs.
 
 ## Prevention
 
@@ -82,37 +80,6 @@ This is the first incident with this root cause; there are no earlier incidents 
 The failure came from an external dependency, so it cannot be fully prevented from the JWT Pizza side. The focus is on detecting it quickly and making the recovery step obvious. Detection worked as intended. Diagnosis was slowed by the log redaction hiding the recovery link.
 
 ## Action items
-
-1. Narrow the logger's JWT redaction pattern in `jwt-pizza-service/src/logger.js` so that it only matches real JWTs (which start with `eyJ`) and no longer redacts hostnames in URLs such as the factory `reportUrl`.
 1. Log the full request URL (`req.originalUrl`) in HTTP logs, not the router-relative `req.path`, so that order requests appear as `/api/order` and not `/`.
-1. Install the Grafana IRM mobile app and add a push notification as the first escalation step for faster paging and one-tap acknowledgement. Acknowledge pages as soon as they are received.
-1. Lower the notification policy `group_wait` for critical JWT Pizza alerts to shorten the time from alert to page.
-1. Add monitoring for the browser-to-factory pizza verification call (`/api/order/verify`), which bypasses the JWT Pizza service and is not covered by any current metric, log, or alert.
-1. Remove the database hostname from the public `/api/docs` response.
-
-## Changes made to monitoring and alerting
-
-Changes made before the incident (2026-12-01 and the morning of 2026-12-02):
-
-1. **Created 8 alert rules** (Grafana folder "JWT Pizza Alerts", group `jwt-pizza-service`, evaluated every minute):
-
-   | Alert | Query | Fires when | Severity |
-   | --- | --- | --- | --- |
-   | Pizza creation failures | `sum(increase(pizza_failures_total[5m]))` | > 0 | critical |
-   | Pizza Factory latency high | `max_over_time(pizza_latency_milliseconds[5m])` | > 2000 ms | critical |
-   | Server errors in logs | `count_over_time({component="jwt-pizza-service", level="error"} !~ "statusCode":4xx [5m])` | > 0 | critical |
-   | Endpoint latency high | latest `http_request_latency_milliseconds` (values under 30 s old) | > 1000 ms for 2 min | warning |
-   | Service down or no traffic | `sum(rate(http_requests_total[5m]))` | ~0 or no data for 5 min | critical |
-   | No pizzas sold | `sum(increase(pizzas_sold_total[15m]))` | < 1 for 5 min | warning |
-   | CPU usage high | `cpu_usage_percent` | > 80% for 5 min | warning |
-   | Memory usage high | `memory_usage_percent` | > 80% for 5 min | warning |
-
-2. **Connected alerts to Grafana OnCall.** Created the `jwt-pizza` Grafana Alerting integration and escalation chain, and renamed the contact point to `jwt-pizza-oncall`. Notifications: SMS, then a phone call after 5 minutes; the escalation chain notifies again after 15 minutes.
-3. **Fixed a false alarm in "Endpoint latency high".** Latency is only reported for endpoints that received requests, and Prometheus keeps showing the last value for several minutes. One slow request (6.6 s) therefore looked like sustained slowness. The rule now only counts values reported in the last 30 seconds.
-4. **Fixed a false alarm in "Server errors in logs".** The service logs every handled error at `level="error"`, including 4xx client errors such as failed logins. The rule now ignores log lines with a 4xx status code.
-5. **Disabled the deliberate failing-order loop** (22 pizzas every 5 minutes) in `generatePizzaTraffic.sh`, so simulated failures would not be confused with the chaos.
-6. **Added two log panels to the JWT Pizza Service dashboard:** "Pizza Factory errors" (`{component="jwt-pizza-service", type="factory", level="error"}`) and "Unhandled errors (excluding 4xx)". The Pizza Factory errors panel is where the chaos response and its `reportUrl` were found during the incident.
-
-Changes made after the incident:
-
-- None to the alert rules. Both "Pizza creation failures" and "Server errors in logs" fired within 22 seconds of the first failed order, so the existing alerts caught this failure. Follow-up improvements are listed under Action items.
+2. Lower the notification policy `group_wait` for critical JWT Pizza alerts to shorten the time from alert to page.
+3. Add monitoring for the browser-to-factory pizza verification call (`/api/order/verify`), which bypasses the JWT Pizza service and is not covered by any current metric, log, or alert.
